@@ -107,8 +107,8 @@ Use the live portal at **[campus-placement-system-rouge.vercel.app](https://camp
 | Role | Email | Password | Destination / Access |
 | :--- | :--- | :--- | :--- |
 | **Company Staff** | `<STAFF_EMAIL>` | `<STAFF_PASSWORD>` | **Staff Dashboard** (Students Directory, Jobs Directory & AI Approvals) |
-| **Company HR** | `<COMPANY_HR_EMAIL>` | `<COMPANY_HR_PASSWORD>` | **Company HR Dashboard** (Job Drives, Shortlisted Cohort & Interview Scheduling) |
-| **Admin** | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` | **Admin Approvals Dashboard** (Pending Registrations & Staff Provisioning) |
+| **Company HR** | `<Virtusa@Company.com>` | `<Virtusa123@>` | **Company HR Dashboard** (Job Drives, Shortlisted Cohort & Interview Scheduling) |
+| **Admin** | `<admin@campusai.edu>` | `<Admin@2026>` | **Admin Approvals Dashboard** (Pending Registrations & Staff Provisioning) |
 | **Institutional Admin (Seeded)** | `admin@campusai.edu` | `Admin@2025` | Default startup-seeded admin account (`Program.cs`) |
 | **Pending Recruiter (HR)** | `c.vance@acmeglobal.tech` | `Vanguard#2024Secure!` | Example pending HR account routed to **Pending Approval Screen** |
 
