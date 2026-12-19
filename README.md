@@ -1,151 +1,190 @@
-# 🎓 Campus Placement System (CampusAI)
+# 🎓 CampusAI — AI-Driven Campus Placement & Recruitment Platform
 
-An enterprise-grade, autonomous placement and recruitment platform connecting university talent, institutional placement directors, and corporate recruiters through explainable AI matching, automated screening, and streamlined interview scheduling.
+[![Backend CI](https://github.com/IT24100316/Campus-Placement-System/actions/workflows/backend-test.yml/badge.svg)](https://github.com/IT24100316/Campus-Placement-System/actions/workflows/backend-test.yml)
+[![React Frontend CI](https://github.com/IT24100316/Campus-Placement-System/actions/workflows/react-ci.yml/badge.svg)](https://github.com/IT24100316/Campus-Placement-System/actions/workflows/react-ci.yml)
+[![AI Service CI](https://github.com/IT24100316/Campus-Placement-System/actions/workflows/ai-service-ci.yml/badge.svg)](https://github.com/IT24100316/Campus-Placement-System/actions/workflows/ai-service-ci.yml)
+[![Flutter CI](https://github.com/IT24100316/Campus-Placement-System/actions/workflows/flutter-ci.yml/badge.svg)](https://github.com/IT24100316/Campus-Placement-System/actions/workflows/flutter-ci.yml)
 
-**Live Web App:** [CampusAI | AI-Driven Candidate Matching & Placement Automation](https://campus-placement-system-rouge.vercel.app/)
+An end-to-end, multi-service campus recruitment platform connecting **university students**, **institutional placement staff**, and **corporate HR teams**. CampusAI combines deterministic hard-constraint filtering, cached semantic skill matching, LLM-powered CV & GitHub evaluation, hallucination validation, and human-in-the-loop governance with automated interview scheduling.
+
+> **🌐 Live Web Portal:** [CampusAI | AI-Driven Candidate Matching & Placement Automation](https://campus-placement-system-rouge.vercel.app/)
 
 ---
 
-## 🏗️ System Architecture & Repository Overview
+## 🏗️ System Architecture
 
-This repository is structured as a multi-service distributed architecture:
+CampusAI is built as a decoupled, event-driven distributed system across four core modules:
+
+```mermaid
+flowchart LR
+    Flutter["📱 Flutter Mobile App<br/>(Students)"] -->|REST + JWT| DotNet["⚙️ ASP.NET Core 8 API<br/>(System of Record & Auth)"]
+    React["💻 React 19 Web Portal<br/>(Admin, Company HR, Staff)"] -->|REST + JWT| DotNet
+
+    DotNet <-->|EF Core 8| Postgres[("🐘 Supabase PostgreSQL<br/>& Private Storage")]
+    DotNet -->|Brevo API + .ics| Email["✉️ Transactional Email<br/>& Calendar Invites"]
+
+    DotNet -->|"POST /analyze<br/>(Job Created / Reposted)"| AI["🤖 Python FastAPI + LangGraph<br/>(Multi-Agent AI Service)"]
+    AI <-->|psycopg2| Postgres
+    AI -->|Gemini & Groq| LLMs["🧠 LLM Inference"]
+    AI -->|"Webhook Callback<br/>(x-webhook-secret)"| DotNet
+    DotNet -->|"POST /resume<br/>(HITL Approval)"| AI
+```
+
+| Module | Technology | Responsibility |
+| :--- | :--- | :--- |
+| **[`backend-dotnet/`](backend-dotnet/)** | ASP.NET Core 8, EF Core 8, PostgreSQL, Polly | Core business logic, JWT authentication, role-based workflows, Supabase private storage, Brevo `.ics` notifications, background deadline enforcement |
+| **[`ai-service-python/`](ai-service-python/)** | Python FastAPI, LangGraph, Gemini, Groq, `pypdf` | Multi-agent candidate pipeline: SQL Tier-1 filtering, cached semantic skill equivalence, 60/40 deterministic scoring, CV/GitHub analysis, hallucination validation |
+| **[`frontend-react/`](frontend-react/)** | React 19, TypeScript, Vite, Tailwind CSS | Web portal for **Institutional Admins**, **Company HR**, and **Placement Staff** (approvals, job management, AI evaluation review, internal memos, interview scheduling) |
+| **[`frontend_flutter/`](frontend_flutter/)** | Flutter (Dart 3), Material 3 | Cross-platform **Student** application (onboarding & Campus ID upload, readiness dashboard, job feed & filtering, CV upload, offer/interview tracking, notifications) |
+| **[`backend-dotnet.Tests/`](backend-dotnet.Tests/)** | xUnit, Moq, EF Core InMemory | Automated unit tests for authentication, JWT issuance, student profile validation, CV upload rules, Supabase storage auth, and email services |
+
+---
+
+## ✨ Key Capabilities
+
+### 🤖 Explainable Multi-Agent AI Pipeline (`ai-service-python`)
+- **Tier-1 Hard Constraint Filter (`sql_filter_tool.py`)**: Evaluates candidate eligibility directly in PostgreSQL (`IsLookingForInternship`, `GPA >= MinimumGPA`, `CurrentYearOfStudy`, `InternshipType`, and `TargetDomain`) before invoking any LLM.
+- **Tier-2 Semantic Skill Equivalence & 60/40 Scoring (`analysis_service.py`)**:
+  - Matches `MandatorySkills` (60% weight) and `NiceToHaveSkills` (40% weight) using exact normalization, a shared PostgreSQL **`SkillEquivalences` cache**, and batched LLM inference (`ChatGroq` — `openai/gpt-oss-20b`) only on cache misses.
+  - Enforces a **deterministic 60% minimum threshold** in Python code so unqualified candidates cannot pass via LLM hallucination.
+- **CV & GitHub Synthesis (`action_service.py`, `cv_tool.py`, `github_tool.py`)**: Extracts CV text and hyperlinks via `pypdf`, inspects public GitHub repositories (languages, stars, README presence, single-commit flags), and generates a structured `AdminEvaluationSummary` via `ChatGoogleGenerativeAI` (`gemini-3.5-flash-lite`).
+- **Grounding / Hallucination Validation (`validation_service.py`)**: Cross-checks generated summary terms against the candidate's raw CV text and reports confidence metrics alongside supported/unsupported terms.
+- **Human-in-the-Loop (HITL) Governance (`main.py`)**: LangGraph pauses after validation (`interrupt_after=["validation"]`), notifies `.NET` via secured webhook, and resumes email dispatch only after staff/admin verification.
+
+### 🏢 Corporate HR & Job Management (`frontend-react` + `backend-dotnet`)
+- **Structured Job Posting**: Multi-step job creation backed by 20 seeded target domains and curated job title references (`JobReferenceSeeder`), hard GPA/year requirements, skill tags, and stipend metadata.
+- **Placement Drive Control**: Update, delete, or repost active drives (`POST /api/jobs/{id}/repost`) to trigger fresh AI candidate screening.
+- **Shortlist & Interview Scheduling**: Filter screened candidates by competency, GPA, and status; inspect CVs; and dispatch **Brevo** interview invitations with RFC 5545 **`.ics` calendar attachments** (`SendInterviewScheduledAsync`).
+
+### 🛡️ Institutional Admin & Staff Oversight (`frontend-react` + `backend-dotnet`)
+- **Document-Backed Account Approvals**: Admins review Business Registration (BR) files and student Campus IDs stored in private Supabase buckets (`verification-docs`) and provision internal staff accounts.
+- **AI Evaluation & Internal Memos**: Staff inspect AI match breakdowns, GitHub insights, and hallucination checks, and collaborate via **internal memos** (`MemosController`) that block approval until resolved.
+- **Automated Deadline Enforcement**: Background hosted service (`AutoDeclineBackgroundService`) expires `Admin_Approved` offers past their 3-day `DecisionDeadline` and notifies students when their 7-day CV replacement cooldown ends.
+
+### 📱 Student Mobile Experience (`frontend_flutter`)
+- **Onboarding & Resume Hub**: Student registration with Campus ID photo upload, draft-capable academic/career profile editor, and PDF CV upload (`%PDF-` signature validation, 10 MB limit, private `student-cvs` bucket, 7-day replacement cooldown).
+- **Job Feed & Multi-Criteria Filtering**: Paginated job discovery with search, sorting (newest, closing soon, company A–Z), work arrangement chips (`OnSite`, `Hybrid`, `Remote`), minimum GPA range slider, and eligible year filters.
+- **Application & Interview Tracking**: Actionable tabs (`Action Req.`, `Pending`, `History`) enabling students to accept/decline approved offers, acknowledge scheduled interviews, and track real-time notifications.
+
+---
+
+## 🔄 End-to-End Application Lifecycle
 
 ```text
-Campus-Placement-System/
-├── backend-dotnet/       👉 ASP.NET Core 8 Web API (Business logic, EF Core 8 & PostgreSQL)
-├── ai-service-python/    👉 Python FastAPI Microservice (LangChain, LangGraph, AI Agents)
-├── frontend-react/       👉 React 19 + TypeScript + Vite (Web Portal & Dashboards)
-└── frontend_flutter/     👉 Flutter Application (Cross-platform Student Mobile App)
+Job Posted / Reposted ──▶ Tier-1 SQL Filter & AI Pipeline ──▶ Agent_Evaluated (Webhook)
+                                                                     │
+  ┌──────────────────────────────────────────────────────────────────┘
+  ▼
+Staff Review & Memos (HITL Gate) ──▶ Admin_Approved (3-day deadline)
+                                           │
+                                           ▼
+  Company_Scheduled (.ics Invite) ◀── Student_Accepted (Flutter App)
+          │
+          ▼
+  Interview_Acknowledged
 ```
 
 ---
 
-## 📌 Implementation Status & Attribution
+## 🛠️ Tech Stack
 
-To maintain accurate technical documentation, the project distinguishes between functionality present in the initial cloned repository and the features actively implemented during current development sprints:
-
-### 1. Existing Project Setup (Pre-existing in Cloned Repository)
-The following components and foundations were established in the original project setup:
-- **Backend Service (`backend-dotnet`)**:
-  - ASP.NET Core 8 Web API project configuration.
-  - Entity Framework Core 8 with Npgsql PostgreSQL provider.
-  - Core data models: `User`, `StudentProfile`, `CompanyProfile`, `Job`, and `Application` with PostgreSQL array and JSONB configurations.
-  - Initial database migration (`InitialMultiAgentCreate`).
-- **AI Orchestration Service (`ai-service-python`)**:
-  - FastAPI service structure with CORS and `/health` route.
-  - Virtual environment and dependencies definition (`requirements.txt`).
-  - Architecture scaffolds for multi-agent workflows (`planner.py`, `validation.py`, `analysis.py`, `action.py`).
-- **Mobile Client (`frontend_flutter`)**:
-  - Flutter multi-platform workspace scaffold (`pubspec.yaml`).
-- **Web Frontend (`frontend-react`)**:
-  - Initial Vite + React 19 + TypeScript starter scaffold.
-
----
-
-### 2. Current Development Work (Active Sprints)
-
-#### 🌐 Landing Page UI & Experience
-- **Design Reference**: Faithfully adapted from the Google Stitch design specification (`UI/LandingPage/DESIGN.md`, `code.html`, and `screen.png`) featuring the *Autonomous Placement Architecture* theme.
-- **Component Architecture (`frontend-react/src/components/landing/`)**:
-  - `Navbar.tsx`: Sticky top navigation bar with blur backdrop, brand identity, anchor links, action buttons, and responsive drawer.
-  - `Hero.tsx`: High-impact hero section with value proposition pill, call-to-action buttons, university trust strip, and interactive **Candidate Match Preview Card**.
-  - `Metrics.tsx`: 4-column statistical milestone banner (`36 Hours`, `94.2%`, `120K+`, `0 Bias`).
-  - `Features.tsx`: 3 clean purpose-built feature cards (*Semantic Skill Matching*, *AI CV Summarization*, *Automated Interview Scheduling*).
-  - `DualAudience.tsx`: Two-column value proposition distinguishing benefits for **Company HRs** and **University Admins**.
-  - `CallToAction.tsx`: Bottom conversion section.
-  - `Footer.tsx`: Enterprise footer with policies and copyright.
-
-#### 📝 Company-Side Registration & Approval Engine
-- **Design References**: Adapted from `UI/registration` and `UI/registration_prending` Google Stitch designs.
-- **Employer / Company Registration**:
-  - Dedicated exclusively to corporate employer onboarding.
-  - Required fields: Representative Full Name, Corporate Email, Password (with live strength meter), Confirm Password, Registered Company Name, Industry Sector dropdown, Contact Telephone, and Business Registration (BR) Document dropzone (supports PDF/PNG/JPG up to 10MB).
-  - Real-time inline field validations & password strength indicator.
-- **Internal Staff Provisioning via Admin Cockpit**:
-  - Staff members and technical interviewers are directly provisioned by institutional administrators via the **`+ Provision Staff Member`** dialog in `AdminApprovalsView.tsx`.
-  - Provisioned staff are immediately assigned `Approved` status, associated with their employer organization, and granted access.
-- **Pending Approval Screen (`PendingApprovalScreen.tsx`)**:
-  - Displays **Pending • Waiting for Admin Approval** badge.
-  - Generates institutional reference code (`Ref: REG-2025-XXXXX`).
-  - Verification Stepper: 4-stage lifecycle (Application Submitted, Document Verification, Admin Sign-off, Account Activation).
-  - Profile Summary Card detailing applicant details, company metadata, and encrypted document preview.
-- **Admin Approvals Dashboard (`AdminApprovalsView.tsx`)**:
-  - Administrative oversight table with KPI counters (*Waiting Approval*, *Company HRs*, *Company Staff*, *Authorized Total*).
-  - Role filter tabs (*All*, *Pending*, *HR Accounts*, *Staff Accounts*).
-  - Direct **+ Provision Staff** management action.
-  - Full application review modal with BR document inspect view.
-  - Interactive **Approve** and **Reject** actions.
-- **Login Page & Dedicated Authentication Engine (`LoginPage.tsx`, `LoginModal.tsx`)**:
-  - **Design Reference**: Faithfully implemented following the Google Stitch design specification (`UI/Login/DESIGN.md`, `code.html`, and `screen.png`).
-  - **3-Role Segmented Switcher**:
-    - **Company HR**: Corporate administrative access (`c.vance@acmeglobal.tech` / `Vanguard#2024Secure!`).
-    - **Company Staff**: Technical recruiter and employee credentials (`d.miller@acmeglobal.tech` / `StaffPass@2025!`, Staff ID: `ACM-STF-1042`).
-    - **Institutional Admin**: University placement director controls (`admin@campusai.edu` / `Admin@2025`).
-  - **Context Guidance**: Role-specific contextual security guidance and dynamic domain badges for each role.
-  - **Security Badges & Banners**: 256-bit TLS, FERPA/SOC-2 certifications, MFA indicators, and real-time application lifecycle lookup.
-  - **Pending-Detection Routing**: Automatically intercepts pending accounts and routes applicants to their real-time verification lifecycle.
-  - **Strict Role-Based Admin Access**: Direct unauthenticated Admin links removed from landing page navbar and dock; Admin dashboard access is secured behind institutional admin login.
-
-#### 🗄️ Backend Data Architecture & API Controllers
-- **Models & Migration**:
-  - Created [CompanyStaffProfile.cs](backend-dotnet/Models/CompanyStaffProfile.cs) model linking staff members (`FullName`, `StaffId`, `JobPosition`) to `User` and an existing `CompanyProfile`.
-  - Added `ContactPersonName` and `Phone` fields to [CompanyProfile.cs](backend-dotnet/Models/CompanyProfile.cs).
-  - Applied EF Core migration `20260919155201_AddCompanyStaffProfileAndContactDetails` to the cloud Supabase PostgreSQL database.
-- **Controllers & DTOs**:
-  - [AuthController.cs](backend-dotnet/Controllers/AuthController.cs):
-    - `POST /api/auth/login`: Authenticates institutional administrators, Company HRs, and Company Staff users. Returns differentiated role metadata (`CompanyStaff`, `CompanyHR`, `Admin`), associated company profile data, and intercepts pending/rejected applications.
-    - `POST /api/auth/register-hr`: Validates unique email, hashes password with `PasswordHasher<User>`, creates `User` + `CompanyProfile` with `Pending` status.
-    - `POST /api/auth/register-staff`: Links staff member to selected company with `Pending` status.
-    - `GET /api/auth/companies`: Provides approved company directory for staff registration.
-  - [AdminController.cs](backend-dotnet/Controllers/AdminController.cs):
-    - `GET /api/admin/pending-approvals`: Lists all pending registrations with profile and document data.
-    - `POST /api/admin/approve/{userId}`: Sets user status to `Approved`.
-    - `POST /api/admin/reject/{userId}`: Sets user status to `Rejected`.
-
-#### Completed verification and AI workflow
-
-- Employer and campus-ID uploads now use multipart requests and a real storage service. With `Supabase:Url` and `Supabase:ServiceRoleKey`, files are written to the private `verification-docs` bucket; local development has a non-public disk fallback.
-- Account approvals and rejections send SendGrid notifications when configured.
-- Student registration uploads the campus ID atomically, and CV PDFs can be uploaded through `POST /api/students/upload-cv`.
-- Agent 4 extracts text from the student's CV PDF, compares it with the generated summary, and returns evidence overlap plus unsupported terms.
-- Evaluated applications enter `Agent_Evaluated` and remain paused until `POST /api/applications/{id}/admin-approve` or `admin-reject` is called. Interview scheduling is rejected until approval succeeds.
-- The Flutter application reads live application state and displays an Interview Scheduled alert for `Company_Scheduled` applications.
-- Swagger XML documentation and backend/Python unit tests are included.
-- **In-Built Admin Account Seeding**:
-  - `Program.cs` automatically seeds a single institutional administrator on service startup if one does not already exist:
-    - **Email**: `admin@campusai.edu`
-    - **Role**: `UserRole.Admin`
-    - **Status**: `AccountStatus.Approved`
-    - **Password**: `Admin@2025` (PBKDF2 SHA-256 hashed)
+| Layer | Technologies |
+| :--- | :--- |
+| **Backend API** | C#, .NET 8, ASP.NET Core Web API, Entity Framework Core 8, Npgsql, JWT Bearer, Polly, Swagger/OpenAPI |
+| **AI & Orchestration** | Python 3.10+, FastAPI, LangGraph, LangChain, Google Gemini (`gemini-3.5-flash-lite`), Groq (`openai/gpt-oss-20b`), `pypdf`, `psycopg2` |
+| **Web Frontend** | React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons |
+| **Mobile App** | Flutter, Dart 3, Material 3, `http`, `file_picker` |
+| **Data & Storage** | PostgreSQL (Supabase), Supabase Private Storage (`verification-docs`, `student-cvs`) |
+| **Email & Calendar** | Brevo Transactional SMTP API, RFC 5545 `.ics` Calendar Generation |
+| **CI/CD & Testing** | GitHub Actions (`.NET`, `Python`, `React`, `Flutter`), xUnit, PyTest, Flutter Test, ESLint |
 
 ---
 
 ## 🔑 Demo & Test Credentials
 
-| Role | Email | Password | Behavior / Destination |
+Use the live portal at **[campus-placement-system-rouge.vercel.app](https://campus-placement-system-rouge.vercel.app/)** with the role-specific accounts below:
+
+| Role | Email | Password | Destination / Access |
 | :--- | :--- | :--- | :--- |
-| **Company Staff** | `<STAFF_EMAIL>` | `<STAFF_PASSWORD>` | Authenticates into the **Staff Dashboard** (Students, Jobs & AI Approvals) |
-| **Company HR** | `<COMPANY_HR_EMAIL>` | `<COMPANY_HR_PASSWORD>` | Authenticates into the **Company HR Dashboard** (Job Drives & Shortlisted Candidates) |
-| **Admin** | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` | Authenticates into the **Admin Approvals Dashboard** |
-| **Institutional Admin (Seeded)** | `admin@campusai.edu` | `Admin@2025` | Authenticates directly into the **Admin Approvals Dashboard** |
-| **Pending Recruiter (HR)** | `c.vance@acmeglobal.tech` | `Vanguard#2024Secure!` | Intercepted & routed to the **Pending Approval Screen** |
+| **Company Staff** | `<STAFF_EMAIL>` | `<STAFF_PASSWORD>` | **Staff Dashboard** (Students Directory, Jobs Directory & AI Approvals) |
+| **Company HR** | `<COMPANY_HR_EMAIL>` | `<COMPANY_HR_PASSWORD>` | **Company HR Dashboard** (Job Drives, Shortlisted Cohort & Interview Scheduling) |
+| **Admin** | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` | **Admin Approvals Dashboard** (Pending Registrations & Staff Provisioning) |
+| **Institutional Admin (Seeded)** | `admin@campusai.edu` | `Admin@2025` | Default startup-seeded admin account (`Program.cs`) |
+| **Pending Recruiter (HR)** | `c.vance@acmeglobal.tech` | `Vanguard#2024Secure!` | Example pending HR account routed to **Pending Approval Screen** |
 
 ---
 
-## 🚀 Running the Services Locally
+## 🚀 Local Development & Verification
 
-### 1. Web Frontend
+> For full environment variable and Supabase setup instructions, see [SETUP_GUIDE.md](SETUP_GUIDE.md).
+
+### 1. Backend API (`backend-dotnet`)
+```bash
+cd backend-dotnet
+dotnet restore
+dotnet ef database update
+dotnet run
+```
+Swagger UI: `http://localhost:5168/swagger` (or `https://localhost:7198/swagger`)
+
+### 2. AI Microservice (`ai-service-python`)
+```bash
+cd ai-service-python
+python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1 | macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+OpenAPI Docs: `http://127.0.0.1:8000/docs`
+
+### 3. Web Portal (`frontend-react`)
 ```bash
 cd frontend-react
 npm install
 npm run dev
 ```
-Accessible at `http://localhost:5173`. Use the bottom-right floating switcher or the Navbar "Register" / "Login to Dashboard" buttons to navigate across the **Landing Page**, **Registration Flow**, and **Admin Approvals Dashboard**.
+Web App: `http://localhost:5173`
 
-### 2. Backend Web API
+### 4. Student Mobile App (`frontend_flutter`)
 ```bash
-cd backend-dotnet
-dotnet restore
-dotnet run
+cd frontend_flutter
+flutter pub get
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5168/api
 ```
-Swagger UI will be accessible at `http://localhost:5168/swagger`.
+
+### 🧪 Running Tests & Checks
+```bash
+# .NET Unit Tests
+dotnet test backend-dotnet.Tests/backend-dotnet.Tests.csproj
+
+# Python AI Agent Tests
+cd ai-service-python && pytest -q
+
+# React Type-check & Production Build
+cd frontend-react && npm run build
+
+# Flutter Static Analysis & Widget Tests
+cd frontend_flutter && flutter analyze && flutter test
+```
+
+---
+
+## 📁 Repository Structure
+
+```text
+Campus-Placement-System/
+├── .github/workflows/      # CI pipelines (.NET, Python, React, Flutter)
+├── backend-dotnet/         # ASP.NET Core 8 Web API, EF Core models, migrations & services
+├── backend-dotnet.Tests/   # xUnit unit tests for backend services & controllers
+├── ai-service-python/      # FastAPI + LangGraph multi-agent evaluation microservice
+├── frontend-react/         # React 19 + TypeScript web portal (Admin, HR, Staff)
+├── frontend_flutter/       # Flutter mobile application (Student portal)
+├── SETUP_GUIDE.md          # Developer environment & Supabase configuration guide
+└── README.md
+```
+
+---
+
+## 👥 Collaboration
+
+Developed as a 4-member software engineering team project spanning distributed backend APIs, multi-agent AI orchestration, web administration dashboards, and cross-platform mobile development.
