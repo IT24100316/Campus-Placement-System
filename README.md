@@ -2,6 +2,8 @@
 
 An enterprise-grade, autonomous placement and recruitment platform connecting university talent, institutional placement directors, and corporate recruiters through explainable AI matching, automated screening, and streamlined interview scheduling.
 
+**Live Web App:** [CampusAI | AI-Driven Candidate Matching & Placement Automation](https://campus-placement-system-rouge.vercel.app/)
+
 ---
 
 ## 🏗️ System Architecture & Repository Overview
@@ -122,7 +124,10 @@ The following components and foundations were established in the original projec
 
 | Role | Email | Password | Behavior / Destination |
 | :--- | :--- | :--- | :--- |
-| **Institutional Admin** | `admin@campusai.edu` | `Admin@2025` | Authenticates directly into the **Admin Approvals Dashboard** |
+| **Company Staff** | `<STAFF_EMAIL>` | `<STAFF_PASSWORD>` | Authenticates into the **Staff Dashboard** (Students, Jobs & AI Approvals) |
+| **Company HR** | `<COMPANY_HR_EMAIL>` | `<COMPANY_HR_PASSWORD>` | Authenticates into the **Company HR Dashboard** (Job Drives & Shortlisted Candidates) |
+| **Admin** | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` | Authenticates into the **Admin Approvals Dashboard** |
+| **Institutional Admin (Seeded)** | `admin@campusai.edu` | `Admin@2025` | Authenticates directly into the **Admin Approvals Dashboard** |
 | **Pending Recruiter (HR)** | `c.vance@acmeglobal.tech` | `Vanguard#2024Secure!` | Intercepted & routed to the **Pending Approval Screen** |
 
 ---
